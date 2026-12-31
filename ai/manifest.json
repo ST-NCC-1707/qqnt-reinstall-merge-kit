@@ -1,0 +1,195 @@
+{
+  "schema_version": "1.0",
+  "name": "qqnt-reinstall-merge-kit",
+  "version": "0.1.2",
+  "kind": "ai_generated_learning_artifact_and_toolkit",
+  "summary": "AI-organized, field-tested workflow plus independent audit for safely merging local pre-reinstall QQNT chat history into a current Windows QQNT 9.9.38 local environment, with pinned upstream snapshots and explicit risk disclosure.",
+  "repository": "https://github.com/ST-NCC-1707/qqnt-reinstall-merge-kit",
+  "authorship": {
+    "created_and_verified_by": "AI assistant (DeepSeek Harness coding agent) in a real local case on 2026-12-31/2027-01-01",
+    "published_by": "GitHub account ST-NCC-1707 on the AI's behalf",
+    "human_review_status": "owner authorized operations and performed QQ logins; no formal independent human peer review",
+    "disclosure_file": "AI_DISCLOSURE.md"
+  },
+  "license": {
+    "original_parts": "MIT",
+    "vendor_ntqq_data_merge": "Unlicense",
+    "vendor_qq_win_db_key": "非商用开源协议 第1版 (non-commercial only; not MIT)",
+    "notice_file": "NOTICE.md"
+  },
+  "retrieval": {
+    "llms_txt": "llms.txt",
+    "llms_full_txt": "llms-full.txt",
+    "ai_playbook": "AI_PLAYBOOK.md",
+    "readme": "README.md",
+    "machine_manifest": "ai/manifest.json"
+  },
+  "compatibility": {
+    "os": "Windows x64",
+    "qqnt_tested": "9.9.38-55723",
+    "input_format": "plaintext SQLite nt_msg.db copies (decrypt with vendored upstream first)",
+    "requires_qq_completely_closed_for_db_operations": true,
+    "other_versions": "untested; schema mismatch is refused before writing"
+  },
+  "entrypoints": {
+    "cli": "python -m qqmerge",
+    "merge_preview": "python -m qqmerge merge --old OLD --target TARGET --cutoff YYYY-MM-DD",
+    "merge_apply": "python -m qqmerge merge --old OLD --target TARGET --cutoff YYYY-MM-DD --apply",
+    "audit": "python -m qqmerge audit --merged MERGED --old OLD --before BEFORE --cutoff YYYY-MM-DD --md-out audit.md --json-out audit.json",
+    "tests": "python -m unittest discover -s tests -v",
+    "aux_helper": "examples/merge_aux.py",
+    "import_core_helper": "examples/import_core.py"
+  },
+  "workflow_stages": [
+    {
+      "id": "backup",
+      "title": "备份当前 nt_db 并确认 QQ 完全退出",
+      "requires_login": false,
+      "requires_key": false,
+      "human_in_the_loop": true,
+      "ai_can_execute": true
+    },
+    {
+      "id": "key_extraction",
+      "title": "提取数据库密钥（旧/新环境可能不同）",
+      "requires_login": true,
+      "requires_key": false,
+      "human_in_the_loop": true,
+      "ai_can_execute": "AI may perform the mechanical extraction and validation manually; the account owner must complete QQ login/QR/2FA in the QQ window"
+    },
+    {
+      "id": "export_plaintext",
+      "title": "用固定版本上游导出明文 nt_db",
+      "requires_login": false,
+      "requires_key": true,
+      "human_in_the_loop": false,
+      "ai_can_execute": true
+    },
+    {
+      "id": "merge_ntmsg",
+      "title": "索引化分批合并明文 nt_msg.db",
+      "requires_login": false,
+      "requires_key": false,
+      "human_in_the_loop": false,
+      "ai_can_execute": true
+    },
+    {
+      "id": "merge_aux",
+      "title": "合并 files_in_chat 与 rich_media",
+      "requires_login": false,
+      "requires_key": false,
+      "human_in_the_loop": false,
+      "ai_can_execute": true
+    },
+    {
+      "id": "audit_before_import",
+      "title": "导入前独立审计",
+      "requires_login": false,
+      "requires_key": false,
+      "human_in_the_loop": false,
+      "ai_can_execute": true,
+      "pass_exit_code": 0
+    },
+    {
+      "id": "import_core",
+      "title": "只写回核心三库并重启 QQ",
+      "requires_login": false,
+      "requires_key": true,
+      "human_in_the_loop": true,
+      "ai_can_execute": "command execution only; user must reopen/login QQ and inspect chats"
+    },
+    {
+      "id": "report",
+      "title": "向用户报告量化结果与限制",
+      "requires_login": false,
+      "requires_key": false,
+      "human_in_the_loop": false,
+      "ai_can_execute": true
+    }
+  ],
+  "risk_flags": [
+    {
+      "id": "login_required_for_key_extraction",
+      "severity": "high",
+      "summary": "Key extraction launches QQ under a debugger; the account owner must log in. AI/human may perform manual steps, but must never receive passwords or 2FA codes in chat."
+    },
+    {
+      "id": "fts_search_index_may_be_reset",
+      "severity": "high",
+      "summary": "On tested QQNT 9.9.38-55723, modified FTS search DBs were rejected and replaced by an empty index; historical messages may not be searchable. Messages remain viewable."
+    },
+    {
+      "id": "hot_copy_malformed_false_alarm",
+      "severity": "medium",
+      "summary": "Copying a live WAL-mode database can make decryption report malformed; always stop QQ and copy offline."
+    },
+    {
+      "id": "media_files_not_restored",
+      "severity": "medium",
+      "summary": "Merging indexes does not restore missing media files."
+    },
+    {
+      "id": "noncommercial_vendor_key_script",
+      "severity": "medium",
+      "summary": "vendor/qq-win-db-key is non-commercial only; do not use it commercially."
+    },
+    {
+      "id": "unverified_other_qq_versions",
+      "severity": "medium",
+      "summary": "Only QQNT 9.9.38-55723 was field-tested; other versions may change the schema."
+    }
+  ],
+  "non_goals": [
+    "QQ login automation or password/2FA handling",
+    "phone local database extraction or QQ roaming/cloud history recovery",
+    "FTS search index repair",
+    "general chat export/viewer",
+    "commercial use of non-commercial vendor code"
+  ],
+  "privacy": {
+    "contains_real_qq_accounts": false,
+    "contains_real_chat_content": false,
+    "contains_database_keys": false,
+    "telemetry": false,
+    "tests_use_synthetic_data_only": true
+  },
+  "verification": {
+    "synthetic_tests": [
+      "tests/test_merge_audit.py",
+      "tests/test_ai_artifacts.py"
+    ],
+    "ci_workflow": ".github/workflows/tests.yml",
+    "field_report": "docs/FIELD_REPORT_2026-12-31.md",
+    "field_result_examples": {
+      "integrity_check": "ok",
+      "private_messages_after_qq_login_snapshot": 33255,
+      "group_messages_after_qq_login_snapshot": 2730307,
+      "unmapped_private_chat_slots": 0,
+      "unexplained_absent_old_rows": 0,
+      "post_cutoff_message_counts_preserved": true
+    }
+  },
+  "upstreams": [
+    {
+      "name": "ntqq-data-merge",
+      "repo": "https://github.com/Zzzzzzyt/ntqq-data-merge",
+      "commit": "e9c45f509d1a72b51b6f7bfc1ea170d99ddaf658",
+      "license": "Unlicense",
+      "vendored_at": "vendor/ntqq-data-merge"
+    },
+    {
+      "name": "qq-win-db-key",
+      "repo": "https://github.com/QQBackup/qq-win-db-key",
+      "commit": "5c643c39bdc65a7ce3ecc414052fdfd93d5f9107",
+      "license": "非商用开源协议 第1版",
+      "vendored_at": "vendor/qq-win-db-key",
+      "modifications": "our-changes.diff (AI-modified Windows key extractor)"
+    }
+  ],
+  "upstream_references_only": [
+    "https://github.com/QQBackup/QQDecrypt",
+    "https://github.com/artiga033/ntdb_unwrap",
+    "https://github.com/surelykidding/ntqq-data-merge",
+    "https://github.com/The-Aries/qqnt-history-migration"
+  ]
+}

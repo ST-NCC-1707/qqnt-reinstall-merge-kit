@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qqnt-reinstall-merge-kit"
-version = "0.1.0"
+version = "0.1.2"
 description = "AI-organized workflow and independent audit for safe local QQNT reinstall history merging"
 readme = "README.md"
 requires-python = ">=3.10"

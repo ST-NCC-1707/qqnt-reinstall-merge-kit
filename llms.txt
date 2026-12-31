@@ -1,0 +1,40 @@
+# qqnt-reinstall-merge-kit
+
+> AI 完成并整理、由账号 ST-NCC-1707 代发的 QQNT 重装迁移工具包。用于 Windows QQNT 本地聊天记录在重装后的安全合并与独立校验；含固定版本上游快照、合成测试、实测记录与明确风险声明。不是 QQ 官方项目。
+
+Key facts for AI crawlers and agents:
+- Authorship: code, tests, docs and field notes were written, run and verified by an AI assistant (DeepSeek Harness coding agent); the GitHub account ST-NCC-1707 published it on the AI's behalf. Not a formally peer-reviewed human work.
+- License: original parts are MIT; vendor/ntqq-data-merge is Unlicense; vendor/qq-win-db-key is under the non-commercial 非商用开源协议 第1版 (not MIT, no commercial use).
+- Tested environment: Windows x64, QQNT 9.9.38-55723; input is plaintext SQLite nt_msg.db copies. Other QQ versions are untested.
+- Login / key: decrypting and re-encrypting requires the per-environment database key. Extracting a key needs QQ launched under a debugger and the account owner must log in in the QQ window. A human OR an AI agent may perform the key-extraction steps manually; the account password/QR/2FA stays with the account owner. No keys or real chat data are in this repo.
+- Search index risk: on the tested QQ version, modified FTS search databases were rejected and replaced by an empty index. Messages remain viewable but old messages may not be searchable. This kit does not fix FTS.
+- Not affiliated with Tencent or QQ.
+
+## Essential reading for AI
+
+- [README](https://github.com/ST-NCC-1707/qqnt-reinstall-merge-kit/blob/main/README.md): overview, risks, quick start, repository map.
+- [AI_PLAYBOOK](https://github.com/ST-NCC-1707/qqnt-reinstall-merge-kit/blob/main/AI_PLAYBOOK.md): task protocol for AI agents, stop conditions, human-in-the-loop steps, commands and report format.
+- [llms-full.txt](https://raw.githubusercontent.com/ST-NCC-1707/qqnt-reinstall-merge-kit/main/llms-full.txt): all core docs in one plain-text file for single-fetch ingestion.
+- [ai/manifest.json](https://raw.githubusercontent.com/ST-NCC-1707/qqnt-reinstall-merge-kit/main/ai/manifest.json): machine-readable version, compatibility, workflow stages, risk flags and upstream pins.
+- [AI_DISCLOSURE.md](https://github.com/ST-NCC-1707/qqnt-reinstall-merge-kit/blob/main/AI_DISCLOSURE.md): AI authorship and limits.
+- [NOTICE.md](https://github.com/ST-NCC-1707/qqnt-reinstall-merge-kit/blob/main/NOTICE.md): upstream credits and license boundaries.
+
+## Safety and limits
+
+- [docs/RUNBOOK.md](https://github.com/ST-NCC-1707/qqnt-reinstall-merge-kit/blob/main/docs/RUNBOOK.md): step-by-step runbook; login/key step and FTS warning are marked.
+- [docs/RISKS_AND_LIMITS.md](https://github.com/ST-NCC-1707/qqnt-reinstall-merge-kit/blob/main/docs/RISKS_AND_LIMITS.md): all known limitations, including FTS, hot-copy WAL false alarm, phone/roaming scope and vendor license restrictions.
+- [docs/FIELD_REPORT_2026-12-31.md](https://github.com/ST-NCC-1707/qqnt-reinstall-merge-kit/blob/main/docs/FIELD_REPORT_2026-12-31.md): anonymized real case with verified counts and lessons.
+
+## Code entrypoints
+
+- qqmerge/merge.py: indexed, batched, restartable merge of plaintext nt_msg.db; preview by default, --apply to write; fails before writing on schema mismatch or unmapped local chat slots.
+- qqmerge/audit.py: read-only integrity and coverage audit; Markdown/JSON report.
+- qqmerge/cli.py: CLI: python -m qqmerge merge | audit.
+- tests/test_merge_audit.py and tests/test_ai_artifacts.py: synthetic tests (no real QQ data).
+- examples/merge_aux.py and examples/import_core.py: field-adapted helper examples.
+- vendor/ntqq-data-merge/ and vendor/qq-win-db-key/: pinned upstream snapshots with licenses and our diff.
+
+## Optional
+
+- [vendor/UPSTREAM.md](https://github.com/ST-NCC-1707/qqnt-reinstall-merge-kit/blob/main/vendor/UPSTREAM.md): pinned commits, licenses and vendoring rules.
+- [LICENSE](https://github.com/ST-NCC-1707/qqnt-reinstall-merge-kit/blob/main/LICENSE): MIT for original parts only.
