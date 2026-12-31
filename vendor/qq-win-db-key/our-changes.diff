@@ -1,0 +1,204 @@
+diff --git "a/D:\\work\\qqnt-reinstall-merge-kit\\vendor\\qq-win-db-key\\windows_ntqq_get_key.upstream.ps1" "b/D:\\work\\qqnt-reinstall-merge-kit\\vendor\\qq-win-db-key\\windows_ntqq_get_key.ps1"
+index 78b20af..948b179 100644
+--- "a/D:\\work\\qqnt-reinstall-merge-kit\\vendor\\qq-win-db-key\\windows_ntqq_get_key.upstream.ps1"
++++ "b/D:\\work\\qqnt-reinstall-merge-kit\\vendor\\qq-win-db-key\\windows_ntqq_get_key.ps1"
+@@ -1,3 +1,12 @@
++# ============================================================================
++# MODIFIED COPY - NOT UPSTREAM
++# Source: https://github.com/QQBackup/qq-win-db-key (commit 5c643c39bdc65a7ce3ecc414052fdfd93d5f9107)
++# License: 非商用开源协议 第1版 (see LICENSE in this folder)
++# Modified: 2026-12-31 by an AI assistant, for qqnt-reinstall-merge-kit.
++# Changes: fixed CONTEXT64 size, switched to manually aligned raw thread contexts,
++#          read the real key length from R9 instead of requiring 16 chars,
++#          log every captured key candidate without terminating QQ immediately.
++# ============================================================================
+ <#
+ .SYNOPSIS
+     Finds the LEA instruction and function RVA that reference the nt_sqlite3_key_v2 string in wrapper.node,
+@@ -228,8 +237,8 @@ namespace DebugApi
+         public ulong Rip;
+         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+         public byte[] FltSave;
+-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 26)]
+-        public ulong[] VectorRegister;
++        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 416)]
++        public byte[] VectorRegister;
+         public ulong VectorControl;
+         public ulong DebugControl;
+         public ulong LastBranchToRip;
+@@ -316,6 +325,12 @@ namespace DebugApi
+         [DllImport("kernel32.dll", SetLastError = true)]
+         public static extern bool SetThreadContext(IntPtr hThread, ref CONTEXT64 lpContext);
+ 
++        [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "GetThreadContext")]
++        public static extern bool GetThreadContextRaw(IntPtr hThread, IntPtr lpContext);
++
++        [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "SetThreadContext")]
++        public static extern bool SetThreadContextRaw(IntPtr hThread, IntPtr lpContext);
++
+         [DllImport("kernel32.dll", SetLastError = true)]
+         public static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+ 
+@@ -570,13 +585,9 @@ namespace DebugApi
+                                 string foundKey = HandleBreakpoint(debugEvent.dwThreadId);
+                                 if (foundKey != null)
+                                 {
+-                                    // Restore breakpoint before termination (like Rust)
+-                                    ReinstallBreakpoint();
+-                                    // Store key and request termination
++                                    // Keep running: multiple environments/DBs may use different keys.
+                                     extractedKey = foundKey;
+-                                    Native.TerminateProcess(_hProcess, 0);
+-                                    _log("已请求目标进程终止。等待进程退出...");
+-                                    // Don't return here - continue processing to receive EXIT_PROCESS_DEBUG_EVENT
++                                    _log("CAPTURED_KEY: " + foundKey);
+                                 }
+                             }
+                             // System breakpoint or other breakpoints - just continue
+@@ -633,52 +644,48 @@ namespace DebugApi
+             if (hThread == IntPtr.Zero)
+                 return null;
+ 
++            IntPtr raw = IntPtr.Zero;
+             try
+             {
+-                CONTEXT64 ctx = new CONTEXT64();
+-                ctx.ContextFlags = Native.CONTEXT_ALL;
+-                ctx.FltSave = new byte[512];
+-                ctx.VectorRegister = new ulong[26];
+-
+-                if (!Native.GetThreadContext(hThread, ref ctx))
++                raw = Marshal.AllocHGlobal(1232 + 16);
++                long aligned = (raw.ToInt64() + 15) & ~15L;
++                IntPtr ctx = new IntPtr(aligned);
++                for (int i = 0; i < 1232; i++) Marshal.WriteByte(ctx, i, 0);
++                Marshal.WriteInt32(ctx, 0x30, 0x00100003);
++                if (!Native.GetThreadContextRaw(hThread, ctx))
+                 {
+-                    _logVerbose("获取线程上下文失败");
++                    _logVerbose("GetThreadContextRaw 失败: err=" + Marshal.GetLastWin32Error());
+                     return null;
+                 }
+ 
+-                // Decrement RIP to point back to original instruction
+-                ctx.Rip = ctx.Rip - 1;
++                ulong rip = (ulong)Marshal.ReadInt64(ctx, 0xF8);
++                Marshal.WriteInt64(ctx, 0xF8, (long)(rip - 1));
++                ulong rcxValue = (ulong)Marshal.ReadInt64(ctx, 0x80);
++                ulong rdxValue = (ulong)Marshal.ReadInt64(ctx, 0x88);
++                ulong r8Value = (ulong)Marshal.ReadInt64(ctx, 0xB8);
++                ulong r9Value = (ulong)Marshal.ReadInt64(ctx, 0xC0);
++                ulong rspValue = (ulong)Marshal.ReadInt64(ctx, 0x98);
++                _logVerbose("REGS rcx=0x" + rcxValue.ToString("X") + " rdx=0x" + rdxValue.ToString("X") + " r8=0x" + r8Value.ToString("X") + " r9=0x" + r9Value.ToString("X") + " rsp=0x" + rspValue.ToString("X"));
+ 
+-                // R8 contains the key pointer
+-                ulong r8Value = ctx.R8;
+-                _logVerbose("R8 = 0x" + r8Value.ToString("X"));
+-
+-                // Read string from R8
+                 byte[] stringBuffer = new byte[256];
+                 UIntPtr bytesRead;
+                 if (!Native.ReadProcessMemory(_hProcess, (IntPtr)r8Value, stringBuffer, new UIntPtr(256), out bytesRead) || (ulong)bytesRead == 0)
+                 {
+                     _logVerbose("从 R8 读取字符串失败");
+-                    SetSingleStep(hThread, ref ctx, threadId);
++                    SetSingleStepRaw(hThread, ctx, threadId);
+                     return null;
+                 }
+ 
+-                int nullIndex = Array.IndexOf(stringBuffer, (byte)0);
+-                if (nullIndex < 0) nullIndex = (int)(ulong)bytesRead;
+-
+-                string keyString = Encoding.ASCII.GetString(stringBuffer, 0, nullIndex);
+-
+-                // Check if it's a valid 16-char ASCII key
+-                bool isValidKey = keyString.Length == 16;
++                // Windows x64: RCX=db, RDX=zDbName, R8=key pointer, R9=key length (nKey).
++                int keyLen = (int)r9Value;
++                if (keyLen <= 0 || keyLen > 128) keyLen = Math.Min((int)(ulong)bytesRead, 64);
++                string keyString = Encoding.ASCII.GetString(stringBuffer, 0, keyLen);
++                bool isValidKey = keyLen >= 8 && keyLen <= 128;
+                 if (isValidKey)
+                 {
+                     foreach (char c in keyString)
+                     {
+-                        if (c < 32 || c > 126)
+-                        {
+-                            isValidKey = false;
+-                            break;
+-                        }
++                        if (c < 32 || c > 126) { isValidKey = false; break; }
+                     }
+                 }
+ 
+@@ -686,27 +693,31 @@ namespace DebugApi
+                 {
+                     _log("");
+                     _log("========================================");
+-                    _log("找到密钥: " + keyString);
++                    _log("找到候选密钥(" + keyLen + " 字节): " + keyString);
+                     _log("========================================");
++                    SetSingleStepRaw(hThread, ctx, threadId);
+                     return keyString;
+                 }
+                 else
+                 {
+-                    _logVerbose("非目标调用，R8 字符串: " + keyString + " (长度: " + keyString.Length + ")");
+-                    SetSingleStep(hThread, ref ctx, threadId);
++                    _logVerbose("非目标调用，R8 内容长度: " + keyLen);
++                    SetSingleStepRaw(hThread, ctx, threadId);
+                     return null;
+                 }
+             }
+             finally
+             {
++                if (raw != IntPtr.Zero) Marshal.FreeHGlobal(raw);
+                 Native.CloseHandle(hThread);
+             }
+         }
+ 
+-        private void SetSingleStep(IntPtr hThread, ref CONTEXT64 ctx, uint threadId)
++        private void SetSingleStepRaw(IntPtr hThread, IntPtr ctx, uint threadId)
+         {
+-            ctx.EFlags = ctx.EFlags | 0x100;
+-            Native.SetThreadContext(hThread, ref ctx);
++            uint ef = (uint)Marshal.ReadInt32(ctx, 0x44);
++            Marshal.WriteInt32(ctx, 0x44, (int)(ef | 0x100));
++            if (!Native.SetThreadContextRaw(hThread, ctx))
++                _logVerbose("SetThreadContextRaw 失败: err=" + Marshal.GetLastWin32Error());
+             _steppingThreads[threadId] = _breakpointAddress;
+             _breakpointActive = false;
+         }
+@@ -716,21 +727,24 @@ namespace DebugApi
+             IntPtr hThread = Native.OpenThread(Native.THREAD_ALL_ACCESS, false, threadId);
+             if (hThread == IntPtr.Zero) return;
+ 
++            IntPtr raw = IntPtr.Zero;
+             try
+             {
+-                CONTEXT64 ctx = new CONTEXT64();
+-                ctx.ContextFlags = Native.CONTEXT_ALL;
+-                ctx.FltSave = new byte[512];
+-                ctx.VectorRegister = new ulong[26];
+-
+-                if (Native.GetThreadContext(hThread, ref ctx))
++                raw = Marshal.AllocHGlobal(1232 + 16);
++                long aligned = (raw.ToInt64() + 15) & ~15L;
++                IntPtr ctx = new IntPtr(aligned);
++                for (int i = 0; i < 1232; i++) Marshal.WriteByte(ctx, i, 0);
++                Marshal.WriteInt32(ctx, 0x30, 0x00100003);
++                if (Native.GetThreadContextRaw(hThread, ctx))
+                 {
+-                    ctx.EFlags = ctx.EFlags & ~0x100u;
+-                    Native.SetThreadContext(hThread, ref ctx);
++                    uint ef = (uint)Marshal.ReadInt32(ctx, 0x44);
++                    Marshal.WriteInt32(ctx, 0x44, (int)(ef & ~0x100u));
++                    Native.SetThreadContextRaw(hThread, ctx);
+                 }
+             }
+             finally
+             {
++                if (raw != IntPtr.Zero) Marshal.FreeHGlobal(raw);
+                 Native.CloseHandle(hThread);
+             }
+         }

@@ -1,0 +1,7 @@
+sqlcipher3==0.7.0
+cryptography==51.0.1
+tqdm==4.70.2
+filetype==1.2.0
+cffi==2.1.1
+pycparser==3.12
+colorama==0.4.6
