@@ -19,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-NOTE: This MIT license applies to the original parts of this repository
-(qqmerge, tests, examples and documentation). It does NOT override the
-licenses of vendored third-party code:
-- vendor/ntqq-data-merge is released under the Unlicense.
-- vendor/qq-win-db-key is released under the 非商用开源协议 第1版
-  (non-commercial only). See NOTICE.md and the LICENSE files inside vendor/.
